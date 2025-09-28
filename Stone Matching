@@ -1,0 +1,161 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Stone Match Prototype - Downloadable</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- A-Frame + community components -->
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.4.2/dist/aframe.min.js"></script>
+  <script src="https://unpkg.com/super-hands@^3.0.5/dist/super-hands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/aframe-particle-system-component@1.0.1/dist/aframe-particle-system-component.min.js"></script>
+
+  <script>
+  // Scene-level game manager
+  AFRAME.registerComponent('stone-game', {
+    init: function () {
+      this.matches = {}; // { type: [stoneEntity,...] }
+      const scene = this.el;
+      scene.addEventListener('stone-placed', (evt) => {
+        const stone = evt.detail.stone;
+        const type = stone.getAttribute('data-stone') || 'A';
+        if (!this.matches[type]) this.matches[type] = [];
+        this.matches[type].push(stone);
+        // safety: remove duplicates
+        this.matches[type] = Array.from(new Set(this.matches[type]));
+        if (this.matches[type].length === 4) {
+          this._handleMatch(type);
+        }
+      });
+    },
+
+    _handleMatch: function(type) {
+      const matched = this.matches[type] || [];
+      // spawn particle and remove stones
+      matched.forEach((stone, i) => {
+        const pos = stone.getAttribute('position');
+        // particle sparkle - using 'dust' preset from aframe-particle-system-component
+        const p = document.createElement('a-entity');
+        p.setAttribute('position', `${pos.x} ${pos.y+0.1} ${pos.z}`);
+        p.setAttribute('particle-system', `preset: dust; particleCount: 350; size: 0.04; color: #ffffff, #ffd9ff; duration: 900`);
+        this.el.appendChild(p);
+        // animate scale to zero, then remove
+        stone.setAttribute('animation', 'property: scale; to: 0 0 0; dur: 450; easing: easeInOutQuad');
+        stone.addEventListener('animationcomplete', () => {
+          if (stone.parentNode) stone.parentNode.removeChild(stone);
+        }, { once: true });
+      });
+
+      // open a "window" that corresponds to this matched set
+      const win = this.el.querySelector(`#window-${type}`);
+      if (win) {
+        win.setAttribute('visible', 'true');
+        win.setAttribute('animation', 'property: scale; to: 1 1 1; dur: 600; easing: easeOutElastic');
+      }
+
+      // clear record
+      this.matches[type] = [];
+    }
+  });
+
+  // slot component: handles drop (super-hands 'drag-drop' event)
+  AFRAME.registerComponent('stone-slot', {
+    schema: { acceptType: { type: 'string', default: '' } },
+    init: function () {
+      // make this entity a droppable target (accept any .stone by default)
+      this.el.setAttribute('droppable', 'accept: .stone;');
+      this.el.addEventListener('drag-drop', (evt) => {
+        const dropped = evt.detail && evt.detail.dropped;
+        if (!dropped) return;
+        const stoneType = dropped.getAttribute('data-stone') || '';
+        if (this.data.acceptType && this.data.acceptType !== stoneType) {
+          // optional: reject visually (bounce back)
+          const originalPos = { x: dropped.getAttribute('position').x, y: dropped.getAttribute('position').y, z: dropped.getAttribute('position').z };
+          dropped.setAttribute('animation__reject', `property: position; to: ${originalPos.x} ${originalPos.y} ${originalPos.z}; dur: 400; easing: easeOutBounce`);
+          return;
+        }
+        // snap stone into slot position (simple)
+        const slotPos = this.el.getAttribute('position');
+        dropped.setAttribute('position', `${slotPos.x} ${slotPos.y + 0.08} ${slotPos.z}`);
+        // disable further grabbing (so it's "placed")
+        dropped.removeAttribute('grabbable');
+        dropped.removeAttribute('draggable');
+        // slight scale pop
+        dropped.setAttribute('animation__pop', 'property: scale; to: 1.15 1.15 1.15; dur: 120; dir: alternate; easing: easeOutQuad; loop: 1');
+        // notify scene game manager
+        this.el.sceneEl.emit('stone-placed', { stone: dropped, slot: this.el }, false);
+      });
+    }
+  });
+  </script>
+
+  <style> body { margin:0; background: #000; } </style>
+</head>
+<body>
+  <a-scene stone-game embedded background="color: #02020a">
+
+    <a-assets>
+      <!-- Simple SVG data URLs as view images so the demo works offline -->
+      <img id="view-A" src='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="%23fce4ff"/><stop offset="1" stop-color="%23b3e5ff"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g)"/><text x="50%" y="50%" font-size="40" text-anchor="middle" fill="%23003366" font-family="Arial" dy=".35em">Window A</text></svg>'>
+      <img id="view-B" src='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g2" x1="0" x2="1"><stop offset="0" stop-color="%23fff7d6"/><stop offset="1" stop-color="%23ffd9e6"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g2)"/><text x="50%" y="50%" font-size="40" text-anchor="middle" fill="%23330033" font-family="Arial" dy=".35em">Window B</text></svg>'>
+      <img id="view-C" src='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g3" x1="0" x2="1"><stop offset="0" stop-color="%2300ffcc"/><stop offset="1" stop-color="%2300aaff"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g3)"/><text x="50%" y="50%" font-size="40" text-anchor="middle" fill="%23003333" font-family="Arial" dy=".35em">Window C</text></svg>'>
+      <img id="view-D" src='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g4" x1="0" x2="1"><stop offset="0" stop-color="%23ffeeff"/><stop offset="1" stop-color="%23cceeff"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g4)"/><text x="50%" y="50%" font-size="40" text-anchor="middle" fill="%23002244" font-family="Arial" dy=".35em">Window D</text></svg>'>
+    </a-assets>
+
+    <!-- camera + basic controls -->
+    <a-entity id="cameraRig" position="0 1.6 3">
+      <a-camera wasd-controls-enabled="true"></a-camera>
+    </a-entity>
+
+    <!-- hands / controllers for grab/drop (desktop fallback: mouse) -->
+    <a-entity id="leftHand" super-hands="colliderEvent: hit; colliderEndEvent: hitEnd" hand-controls="left" sphere-collider="objects: .interactive"></a-entity>
+    <a-entity id="rightHand" super-hands="colliderEvent: hit; colliderEndEvent: hitEnd" hand-controls="right" sphere-collider="objects: .interactive"></a-entity>
+
+    <!-- halo / stage -->
+    <a-entity position="0 0 -2">
+      <a-ring radius-inner="1" radius-outer="1.8" rotation="-90 0 0" color="#f8f0ff" opacity="0.12"></a-ring>
+      <a-light type="ambient" color="#ffffff" intensity="0.6"></a-light>
+      <a-light type="point" position="0 2 -1.5" intensity="0.9" distance="6"></a-light>
+    </a-entity>
+
+    <!-- table -->
+    <a-entity position="0 1.02 -1.5">
+      <a-box depth="1.2" width="1.6" height="0.06" color="#2b2b33"></a-box>
+
+      <!-- 4 slots on table -->
+      <a-cylinder class="slot interactive" stone-slot position="-0.6 0.05 0.1" radius="0.09" height="0.02" color="#222"></a-cylinder>
+      <a-cylinder class="slot interactive" stone-slot position="-0.2 0.05 0.1" radius="0.09" height="0.02" color="#222"></a-cylinder>
+      <a-cylinder class="slot interactive" stone-slot position="0.2 0.05 0.1" radius="0.09" height="0.02" color="#222"></a-cylinder>
+      <a-cylinder class="slot interactive" stone-slot position="0.6 0.05 0.1" radius="0.09" height="0.02" color="#222"></a-cylinder>
+    </a-entity>
+
+    <!-- sample stones (replace with your models or gltf); note data-stone identifies type -->
+    <!-- Four stones of type A -->
+    <a-sphere class="stone interactive" data-stone="A" radius="0.07" position="-0.9 1.3 -1.2" grabbable draggable color="#7ec8ff"></a-sphere>
+    <a-sphere class="stone interactive" data-stone="A" radius="0.07" position="-0.6 1.3 -1.2" grabbable draggable color="#7ec8ff"></a-sphere>
+    <a-sphere class="stone interactive" data-stone="A" radius="0.07" position="-0.3 1.3 -1.2" grabbable draggable color="#7ec8ff"></a-sphere>
+    <a-sphere class="stone interactive" data-stone="A" radius="0.07" position="0 1.3 -1.2" grabbable draggable color="#7ec8ff"></a-sphere>
+
+    <!-- Four stones of type B -->
+    <a-box class="stone interactive" data-stone="B" depth="0.08" height="0.08" width="0.08" position="0.8 1.3 -1.2" grabbable draggable color="#ffd07a"></a-box>
+    <a-box class="stone interactive" data-stone="B" depth="0.08" height="0.08" width="0.08" position="1.1 1.3 -1.2" grabbable draggable color="#ffd07a"></a-box>
+    <a-box class="stone interactive" data-stone="B" depth="0.08" height="0.08" width="0.08" position="1.4 1.3 -1.2" grabbable draggable color="#ffd07a"></a-box>
+    <a-box class="stone interactive" data-stone="B" depth="0.08" height="0.08" width="0.08" position="1.7 1.3 -1.2" grabbable draggable color="#ffd07a"></a-box>
+
+    <!-- Hidden window planes; revealed on matching -->
+    <a-plane id="window-A" visible="false" position="-1.8 1 -3.5" width="1.2" height="0.8" scale="0 0 0" material="shader: flat; src: #view-A"></a-plane>
+    <a-plane id="window-B" visible="false" position="-0.5 1 -3.5" width="1.2" height="0.8" scale="0 0 0" material="shader: flat; src: #view-B"></a-plane>
+    <a-plane id="window-C" visible="false" position="0.8 1 -3.5" width="1.2" height="0.8" scale="0 0 0" material="shader: flat; src: #view-C"></a-plane>
+    <a-plane id="window-D" visible="false" position="2.1 1 -3.5" width="1.2" height="0.8" scale="0 0 0" material="shader: flat; src: #view-D"></a-plane>
+
+    <!-- floor -->
+    <a-plane rotation="-90 0 0" width="20" height="20" position="0 0 -4" color="#060612"></a-plane>
+
+    <!-- instructions HUD -->
+    <a-entity position="-0.9 2.2 -1.6">
+      <a-text value="Grab stones (mouse click / VR controllers) and drop on table slots.\nMatch 4 of same type to open a window." width="2.2" color="#ffffff" align="left"></a-text>
+    </a-entity>
+
+  </a-scene>
+</body>
+</html>
